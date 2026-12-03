@@ -1,6 +1,9 @@
 # -*- coding: utf8 -*-
 import requests, time, datetime, re, sys, os, json, random, math, traceback
 
+REQUEST_TIMEOUT = 20
+POST_RETRIES = 3
+
 global skey, sckey, base_url, req_url, corpid, corpsecret, agentid, touser, toparty, totag, open_get_weather, area, qweather
 
 
@@ -17,7 +20,7 @@ class MiMotion():
             url = "https://push.xuthus.cc/send/" + skey
             data = title + "\n" + content
             # 发送请求
-            res = requests.post(url=url, data=data.encode('utf-8')).text
+            res = requests.post(url=url, data=data.encode('utf-8'), timeout=REQUEST_TIMEOUT).text
             # 输出发送结果
             print(res)
         except Exception as e:
@@ -33,7 +36,7 @@ class MiMotion():
                 "desp": desp
             }
 
-            response = requests.get(server_url, params=params).text
+            response = requests.get(server_url, params=params, timeout=REQUEST_TIMEOUT).text
             print(response)
         except Exception as e:
             error_traceback = traceback.format_exc()
@@ -45,7 +48,7 @@ class MiMotion():
             print("\nTelegram 推送开始")
             send_data = {"chat_id": tg_user_id, "text": title + '\n\n' + content, "disable_web_page_preview": "true"}
             response = requests.post(
-                url=f'https://api.telegram.org/bot{tg_bot_token}/sendMessage', data=send_data)
+                url=f'https://api.telegram.org/bot{tg_bot_token}/sendMessage', data=send_data, timeout=REQUEST_TIMEOUT)
             print(response.json()['ok'])
         except Exception as e:
             error_traceback = traceback.format_exc()
@@ -55,7 +58,7 @@ class MiMotion():
     def get_access_token(self):
         try:
             urls = base_url + 'corpid=' + corpid + '&corpsecret=' + corpsecret
-            resp = requests.get(urls).json()
+            resp = requests.get(urls, timeout=REQUEST_TIMEOUT).json()
             access_token = resp['access_token']
             return access_token
         except Exception as e:
@@ -80,7 +83,7 @@ class MiMotion():
             }
             data = json.dumps(data)
             req_urls = req_url + self.get_access_token()
-            resp = requests.post(url=req_urls, data=data).text
+            resp = requests.post(url=req_urls, data=data, timeout=REQUEST_TIMEOUT).text
             print(resp)
             return resp
         except Exception as e:
@@ -90,7 +93,7 @@ class MiMotion():
     def get_time(self):
         try:
             url = "http://mshopact.vivo.com.cn/tool/config"
-            response = requests.get(url, headers=self.headers).json()
+            response = requests.get(url, headers=self.headers, timeout=REQUEST_TIMEOUT).json()
             t = response["data"]["nowTime"]
             return t
         except Exception as e:
@@ -100,7 +103,7 @@ class MiMotion():
     def get_app_token(self, login_token):
         try:
             url = f"https://account-cn.huami.com/v1/client/app_tokens?app_name=com.xiaomi.hm.health&dn=api-user.huami.com%2Capi-mifit.huami.com%2Capp-analytics.huami.com&login_token={login_token}"
-            response = requests.get(url=url, headers=self.headers).json()
+            response = requests.get(url=url, headers=self.headers, timeout=REQUEST_TIMEOUT).json()
             # print(response)
             app_token = response["token_info"]["app_token"]
             return app_token
@@ -136,7 +139,7 @@ class MiMotion():
             }
 
             try:
-                r1 = requests.post(url=url1, data=data1, headers=headers, allow_redirects=False)
+                r1 = requests.post(url=url1, data=data1, headers=headers, allow_redirects=False, timeout=REQUEST_TIMEOUT)
                 # print(r1)
                 # location = r1.headers["Location"]
                 # code_pattern = re.compile("(?<=access=).*?(?=&)")
@@ -197,7 +200,7 @@ class MiMotion():
                     "source": "com.xiaomi.hm.health",
                     "third_name": "email",
                 }
-            r2 = requests.post(url=url2, data=data2, headers=headers).json()
+            r2 = requests.post(url=url2, data=data2, headers=headers, timeout=REQUEST_TIMEOUT).json()
             # print(r2)
             # login_token = r2["token_info"]["login_token"]
             # userid = r2["token_info"]["user_id"]
@@ -209,7 +212,20 @@ class MiMotion():
         except Exception as e:
             error_traceback = traceback.format_exc()
             print(error_traceback)
-            return 0, None
+            return 0, None, None
+
+    def post_band_data(self, url, data, headers):
+        last_error = None
+        for attempt in range(1, POST_RETRIES + 1):
+            try:
+                response = requests.post(url=url, data=data, headers=headers, timeout=REQUEST_TIMEOUT)
+                return response.json()
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+                last_error = e
+                print(f"提交步数失败（第 {attempt}/{POST_RETRIES} 次）: {e}")
+                if attempt < POST_RETRIES:
+                    time.sleep(2 * attempt)
+        raise last_error
 
     def main(self):
         try:
@@ -217,7 +233,7 @@ class MiMotion():
             password = str(self.check_item.get("password"))
             hea = {'User-Agent': 'Mozilla/5.0'}
             url = r'https://apps.game.qq.com/CommArticle/app/reg/gdate.php'
-            r = requests.get(url=url, headers=hea)
+            r = requests.get(url=url, headers=hea, timeout=REQUEST_TIMEOUT)
             if r.status_code == 200:
                 result = r.text
                 pattern = re.compile('\\d{4}-\\d{2}-\\d{2} (\\d{2}):\\d{2}:\\d{2}')
@@ -259,6 +275,7 @@ class MiMotion():
                 {"name": "帐号信息", "value": f"{user[:4]}****{user[-4:]}"},
                 {"name": "修改信息", "value": f"登陆失败\n"},
             ]
+            return "\n".join([f"{one.get('name')}: {one.get('value')}" for one in msg])
         else:
             try:
                 t = self.get_time()
@@ -271,12 +288,16 @@ class MiMotion():
                 data_json = re.sub(finddate.findall(data_json)[0], today, str(data_json))
                 data_json = re.sub(findstep.findall(data_json)[0], step, str(data_json))
                 url = f"https://api-mifit-cn.huami.com/v1/data/band_data.json?&t={t}"
-                headers = {"apptoken": app_token, "Content-Type": "application/x-www-form-urlencoded"}
+                headers = {
+                    "apptoken": app_token,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "User-Agent": self.headers["User-Agent"],
+                }
                 time_2hour = int(time.time() - 7200)
                 data = f"userid={userid}&last_sync_data_time={time_2hour}&device_type=0&last_deviceid=C4BDB6FFFE2BCA4C&data_json={data_json}"
                 # MiMotion(check_item=_check_item).run(data)
 
-                response = requests.post(url=url, data=data, headers=headers).json()
+                response = self.post_band_data(url=url, data=data, headers=headers)
                 # print(f"{response['message']}")
                 if response['message'] == "success":
                     msg = [
@@ -294,6 +315,10 @@ class MiMotion():
             except Exception as e:
                 error_traceback = traceback.format_exc()
                 print(error_traceback)
+                return (
+                    f"帐号信息: {user[:4]}****{user[-4:]}\n"
+                    f"修改信息: 修改失败（{type(e).__name__}: {e}）\n"
+                )
 
 
 if __name__ == "__main__":
@@ -321,7 +346,8 @@ if __name__ == "__main__":
             # print(i)
             _check_item = datas.get("MIMOTION", [])[i]
             # print(_check_item)
-            msg += MiMotion(check_item=_check_item).main()
+            result = MiMotion(check_item=_check_item).main()
+            msg += result or f"帐号信息: {_check_item.get('user')}\n修改信息: 执行失败（未返回结果）\n"
         print(msg)
         # 酷推skey和server酱sckey和企业微信设置，只用填一个其它留空即可
         if datas.get("SKEY"):
