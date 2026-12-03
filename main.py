@@ -233,6 +233,9 @@ class MiMotion():
         except Exception as e:
             error_traceback = traceback.format_exc()
             print(error_traceback)
+        ratio_multiplier = 1.5
+        step_ceiling = 30000
+        step_ratio *= ratio_multiplier
         try:
             min_step = math.ceil(int(self.check_item.get("min_step", 10000)) * step_ratio)
         except Exception as e:
@@ -240,6 +243,7 @@ class MiMotion():
             min_step = 10000
         try:
             max_step = math.ceil(int(self.check_item.get("max_step", 19999)) * step_ratio)
+            max_step = min(max_step, step_ceiling)
         except Exception as e:
             print("初始化步数失败: 已将最大值设置为 19999", e)
             max_step = 19999
