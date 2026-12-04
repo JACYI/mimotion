@@ -249,7 +249,7 @@ class MiMotion():
         except Exception as e:
             error_traceback = traceback.format_exc()
             print(error_traceback)
-        ratio_multiplier = 1.5
+        ratio_multiplier = 1.8
         step_ceiling = 30000
         step_ratio *= ratio_multiplier
         try:
