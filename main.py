@@ -3,6 +3,7 @@ import requests, time, datetime, re, sys, os, json, random, math, traceback
 
 REQUEST_TIMEOUT = 20
 POST_RETRIES = 3
+DAILY_PROGRESS_EXPONENT = 1.8
 
 global skey, sckey, base_url, req_url, corpid, corpsecret, agentid, touser, toparty, totag, open_get_weather, area, qweather
 
@@ -238,33 +239,29 @@ class MiMotion():
                 result = r.text
                 pattern = re.compile('\\d{4}-\\d{2}-\\d{2} (\\d{2}):\\d{2}:\\d{2}')
                 find = re.search(pattern, result)
-                hour = find.group(1)
-                min_ratio = int(hour) / 22
-                max_ratio = int(hour) / 21
-                step_ratio = random.uniform(min_ratio, max_ratio)
+                hour = int(find.group(1))
             else:
-                min_ratio = 0.5
-                max_ratio = 0.9
-                step_ratio = random.uniform(min_ratio, max_ratio)
+                hour = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).hour
         except Exception as e:
             error_traceback = traceback.format_exc()
             print(error_traceback)
-        ratio_multiplier = 1.8
-        step_ceiling = 30000
-        step_ratio *= ratio_multiplier
-        try:
-            min_step = math.ceil(int(self.check_item.get("min_step", 10000)) * step_ratio)
-        except Exception as e:
-            print("初始化步数失败: 已将最小值设置为 19999", e)
-            min_step = 10000
-        try:
-            max_step = math.ceil(int(self.check_item.get("max_step", 19999)) * step_ratio)
-            max_step = min(max_step, step_ceiling)
-        except Exception as e:
-            print("初始化步数失败: 已将最大值设置为 19999", e)
-            max_step = 19999
+            hour = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).hour
 
-        step = str(random.randint(min_step, max_step))
+        try:
+            daily_min = int(self.check_item.get("daily_min_step", 21000))
+            daily_max = int(self.check_item.get("daily_max_step", 25000))
+            if daily_min < 1 or daily_min >= daily_max:
+                raise ValueError("daily_min_step 必须大于 0 且小于 daily_max_step")
+        except Exception as e:
+            print(f"日目标区间配置无效，使用默认 21000-25000: {e}")
+            daily_min, daily_max = 21000, 25000
+
+        target = random.randint(daily_min, daily_max)
+        progress = min(hour / 22, 1.0) ** DAILY_PROGRESS_EXPONENT
+        step = math.ceil(target * progress)
+        if hour < 22:
+            step = min(step, daily_min - 1)
+        step = str(step)
         if ("+86" in user) or "@" in user:
             user = user
         else:
