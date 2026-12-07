@@ -12,8 +12,8 @@ from datetime import datetime
 import pytz
 import requests
 
-DAILY_MIN_STEP = 21000
-DAILY_MAX_STEP = 25000
+DAILY_MIN_STEP = 16000
+DAILY_MAX_STEP = 22000
 DAILY_PROGRESS_EXPONENT = 1.8
 
 
