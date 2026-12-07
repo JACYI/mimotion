@@ -12,6 +12,10 @@ from datetime import datetime
 import pytz
 import requests
 
+DAILY_MIN_STEP = 21000
+DAILY_MAX_STEP = 25000
+DAILY_PROGRESS_EXPONENT = 1.8
+
 
 class MiMotion():
     name = "小米运动"
@@ -127,27 +131,23 @@ class MiMotion():
             print("获取 token 失败")
             return 0, 0, 0
 
-    # 获取当前时间对应的最大和最小步数
-    def get_step_by_time(self):
-        # 获取当前时间
+    # 按当天目标步数和时间进度生成步数：早上慢、晚上快
+    def get_step(self):
         hour = get_beijing_time().hour
-        min_ratio = max(math.ceil((hour / 3) - 1), 0)
-        max_ratio = math.ceil(hour / 3)
-        min_step = int(3500 * min_ratio * self.factor)
-        max_step = int(3500 * max_ratio * self.factor)
-        return min_step, max_step
+        target = random.randint(DAILY_MIN_STEP, DAILY_MAX_STEP)
+        progress = min(hour / 22, 1.0) ** DAILY_PROGRESS_EXPONENT
+        step = math.ceil(target * progress * self.factor)
+        if hour < 22:
+            step = min(step, int((DAILY_MIN_STEP - 1) * self.factor))
+        return step
 
     def run(self):
-        # ---------- 1. 计算步数范围 ----------
+        # ---------- 1. 计算步数 ----------
         try:
-            min_step, max_step = self.get_step_by_time()
-            if min_step > max_step:
-                min_step, max_step = max_step, min_step
+            step = str(self.get_step())
         except Exception as e:
-            print(f'步数范围初始化失败: {e}，使用默认值')
-            min_step, max_step = 10000, 19999
-
-        step = str(random.randint(min_step, max_step))
+            print(f'步数初始化失败: {e}，使用默认值')
+            step = str(random.randint(DAILY_MIN_STEP, DAILY_MAX_STEP))
 
         # ---------- 2. 登录 ----------
         login_token, userid, app_token = self.login()
