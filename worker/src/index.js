@@ -26,7 +26,7 @@ const refOf = (env) => env.REF || DEFAULT_REF;
 // 目标小时（UTC），对应北京时间 08 / 12 / 15 / 18 / 20 / 22 点
 const TARGET_HOURS_UTC = [0, 4, 7, 10, 12, 14];
 
-// 目标小时拼成 cron 字符串用（自改 cron 模式）
+// 目标小时拼成 cron 字符串，改写 cron 时用
 const HOURS_CRON = TARGET_HOURS_UTC.join(',');
 
 
@@ -120,7 +120,7 @@ function nextRandomMinute(current) {
   return m;
 }
 
-/** 调 Cloudflare API 改写本 Worker 的 cron 分钟（自改 cron 模式用） */
+/** 调 Cloudflare API 改写本 Worker 的 cron 分钟 */
 async function updateCronSchedule(env, minute) {
   const account = env.CF_ACCOUNT_ID;
   const script = env.CF_SCRIPT_NAME;
@@ -169,7 +169,7 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(
       (async () => {
-        // ---- 模式二：自改 cron（忠实复刻原 cron.yml 行为）----
+        // ---- 自改 cron：每次跑完把分钟换成新的随机值（等价原来的 cron.yml）----
         // cron 形如 "37 0,4,7,10,12,14 * * *"，每秒只在该分钟唤醒一次；
         // 跑完立刻把自己的 cron 分钟随机改成另一个值。
         if (String(env.SELF_UPDATE_CRON || '').toLowerCase() === 'true') {
