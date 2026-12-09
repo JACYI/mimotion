@@ -8,6 +8,16 @@
 
 > 小米运动自动刷步数
 
+## 触发方式（重要，先看这个）
+
+本仓库的刷步数**不再依赖 GitHub 自带的 `schedule`**，改由 Cloudflare Worker 定时调用 `workflow_dispatch` 触发。
+
+- **只 fork、不配 Worker → 不会自动跑**（`schedule:` 已注释掉）
+- 部署步骤见 **[CLOUDFLARE.md](CLOUDFLARE.md)**
+- 想改回 GitHub 原生 schedule 也可以，做法、cron 写法和利弊同样写在 CLOUDFLARE.md 的前三章
+
+为什么不用 GitHub 的 `schedule`：它在 fork 仓库上属于"尽力而为"，实测延迟 2–10 小时、一天 6 次经常只跑 1–2 次，还有拖到次日导致步数按错误时段计算的情况（详见 CLOUDFLARE.md 第二章的实测表）。
+
 ## Github Actions 部署指南
 
 ### 一、Fork 此仓库
@@ -21,7 +31,7 @@
 | PWD | 小米运动登录密码,仅支持小米运动账号对应的密码                                                                                           |
 | OPEN_GET_WEATHER | 开启根据地区天气情况降低步数**False**关闭,**True**开启                                                                              |
 | AREA | 设置获取天气的地区（上面开启后必填）如：**北京**，当**OPEN_GET_WEATHER**为**False**时填写**NO**                                               |
-| PAT | 此处**PAT**需要申请，值为github token，教程详见：https://www.jianshu.com/p/bb82b3ad1d11 ,需要repo和workflow权限,此项必填，避免git push的权限错误。 |
+| PAT | 仅在使用 **GitHub 原生 schedule + Random Cron** 时需要（`cron.yml` 用它推送分钟改动），需 `repo` + `workflow` 权限。改用 Cloudflare Worker 后这一项可以不填，PAT 改配到 Worker 的 `GH_TOKEN` 里。 |
 
 ### 三、自定义启动时间多账户(用不上请忽略)
 
@@ -35,15 +45,23 @@
 
 ### 四、自定义启动时间
 
-编辑 **.github/workflows/brush_step.yml**
-修改其中**cron**语句的判断时间为UTC时间，即**北京时间-8**，如北京时间8点为UTC时间0点，需要运行的时间-8就是UTC时间
+> 触发方式已改为 Cloudflare Worker，完整步骤见 **[CLOUDFLARE.md](CLOUDFLARE.md)**。
+
+跑不跑、什么时候跑，由 `worker/wrangler.toml` 里的 cron 决定，Cloudflare 使用 **UTC**：
+
+- `0,4,7,10,12,14` UTC = 北京时间 **08 / 12 / 15 / 18 / 20 / 22** 点
+- 想改时段就改这串小时，记得 **-8** 换算
+- 分钟不用手改：Worker 每次成功触发后会自动把它随机化
+
+如果你仍想用 GitHub 原生 schedule，解锁方法和 cron 语法见 CLOUDFLARE.md 第三章。
+
 
 ### 五、感谢列表
 本项目基于https://github.com/xunichanghuan/mimotion 项目修改，特此感谢
 
 ## 注意事项
 
-1. 每天运行六次，整由brush_step.yml中的cron控制，分钟为随机值
+1. 每天运行六次，时间由 Cloudflare Worker 的 cron（`worker/wrangler.toml`）控制，分钟每次跑完自动随机化
 
 2. 多账户的数量和密码请一定要对上 不然无法使用!!!
 
