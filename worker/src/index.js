@@ -4,16 +4,13 @@
  * GitHub 的 schedule 在 fork 仓库上不可靠：会延迟 2–10 小时，甚至直接丢事件。
  * 这个 Worker 由 Cloudflare Cron 唤醒，转而调用 GitHub 的 workflow_dispatch。
  *
- * 两种工作模式，由环境变量 SELF_UPDATE_CRON 切换：
+ * 默认流程：
+ *   cron 形如 "37 0,4,7,10,12,14 * * *"，每次跑完调 Cloudflare API 把分钟改成新的随机值，
+ *   等价于原来的 Random Cron，每天只唤醒 6 次。需要 CF_API_TOKEN。
  *
- *   模式二（SELF_UPDATE_CRON=true，默认、推荐）—— 等价于原来的 cron.yml
- *     cron 形如 "37 0,4,7,10,12,14 * * *"，每次跑完调 Cloudflare API 把分钟改成新的随机值。
- *     每天只唤醒 6 次，需要 CF_API_TOKEN（Workers Scripts:Edit）。
- *
- *   模式一（SELF_UPDATE_CRON=false）—— 扫描法
- *     cron 形如 "* 0,4,7,10,12,14 * * *"，每小时每分钟唤醒一次，
- *     用 HMAC 算出当小时的随机目标分钟，命中才触发，靠 KV 保证每小时只跑一次。
- *     不需要 CF_API_TOKEN。
+ * 如果不想申请 Cloudflare API Token，把 SELF_UPDATE_CRON 设为 "false"，
+ * cron 改成 "* 0,4,7,10,12,14 * * *"：每小时每分钟唤醒一次，
+ * 用 HMAC 算出当小时的随机目标分钟，命中才触发，靠 KV 保证每小时只跑一次。
  */
 
 const DEFAULT_REPO = 'JACYI/mimotion';

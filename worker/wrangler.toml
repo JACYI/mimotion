@@ -2,24 +2,27 @@ name = "mimotion-trigger"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 
-# Cloudflare Cron 使用 UTC。
+# Cloudflare Cron 用 UTC。
 # 0,4,7,10,12,14 UTC = 北京时间 08 / 12 / 15 / 18 / 20 / 22 点。
-#
-# 模式二（默认，推荐）：cron 固定一个分钟，Worker 每次跑完
-# 通过 Cloudflare API 把自己改成另一个随机分钟，等价于原来的 Random Cron。
+# cron 固定一个分钟，Worker 每次跑完会通过 Cloudflare API 把自己改成另一个随机分钟。
 [triggers]
 crons = ["0 0,4,7,10,12,14 * * *"]
 
 [vars]
 SELF_UPDATE_CRON = "true"
 
-# ---- 模式一（扫描法，不需要 CF API Token）----
-# 把上面 [triggers] 换成：
-#   crons = ["* 0,4,7,10,12,14 * * *"]
-# 把 SELF_UPDATE_CRON 改成 "false" 或删掉，并绑定 KV：
-# [[kv_namespaces]]
-# binding = "STATE"
-# id = "<执行 npx wrangler kv namespace create STATE 后返回的 id>"
+# ---- 不想申请 Cloudflare API Token 时 ----
+# 1) 把 [triggers] 改成：crons = ["* 0,4,7,10,12,14 * * *"]
+# 2) 把 SELF_UPDATE_CRON 改成 "false"
+# 3) 绑定 KV（Worker 用它记录"这一小时已触发过"）：
+#    [[kv_namespaces]]
+#    binding = "STATE"
+#    id = "<npx wrangler kv namespace create STATE 返回的 id>"
+# 代价是每天 360 次唤醒（免费额度 10 万/天，够用）。
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "b86333c01daf42e797f53f11003b154d"
 
 [observability]
 enabled = true

@@ -90,39 +90,35 @@ on:
 
 ---
 
-## 四、Cloudflare 方案的工作原理
+## 四、工作原理
 
-Worker 每秒被唤醒的开销是零成本的（免费额度 10 万请求/天），所以可以用两种策略之一：
-
-### 模式二：跑完改分钟（默认，等价于原 cron.yml）
-
-```
-Cloudflare cron 08:00 唤醒
+```text
+Cloudflare cron 在 :00 唤醒（北京 08 / 12 / 15 / 18 / 20 / 22 点）
   → 调 GitHub workflow_dispatch
   → 成功后随机一个新分钟（不等于当前值）
-  → PUT /accounts/{id}/workers/scripts/{name}/schedules 把自己改成新分钟
+  → PUT /accounts/{id}/workers/scripts/{name}/schedules，把自己改成新分钟
 ```
 
-下次就按新分钟跑，跑完再改。每天只唤醒 6 次。
+下次就按新分钟跑，跑完再改。等价于原来的 `cron.yml`，只是改的对象从 YAML 换成了 Cloudflare 的 cron 配置。每天只唤醒 6 次。
 
-**需要的权限**：Cloudflare API Token，Account → Workers Scripts → Edit。
+如果改写失败（Token 失效、API 抖动），分钟保持不变，下次仍按旧分钟正常跑，不会漏跑。
 
-改失败时分钟不变，下次仍按旧分钟正常跑，不会漏跑。
+### 不想申请 Cloudflare API Token？
 
-### 模式一：扫描法（不需要 CF API Token）
+那就换成扫描法，完全不碰 Cloudflare API：
 
-```
-cron 在每小时的第 1–60 分钟都唤醒
+```text
+cron 在目标小时的每一分钟都唤醒（分钟位写 *）
   → HMAC(日期#小时, 种子) % 55 算出当小时的目标分钟
-  → 没到目标分钟就退出
-  → 到了且 KV 没记录过 → 触发 + 写 KV
+  → 没到就退出
+  → 到了且 KV 里没有"这一小时已触发"的记录 → 触发 + 写 KV
 ```
 
-同一小时多次唤醒算出同一个目标分钟，跨天跨小时会变。代价是每天 360 次唤醒。
+同一小时多次唤醒算出的是同一个目标分钟，跨天跨小时会变。
 
----
+具体做法见 `worker/wrangler.toml` 里的注释：cron 改成 `* 0,4,7,10,12,14 * * *`、`SELF_UPDATE_CRON` 设为 `"false"`、绑一个 KV 命名空间即可。代价是每天 360 次唤醒（免费额度 10 万/天，够用），省掉一个 API Token。
 
-## 五、部署步骤（模式二）
+## 五、部署步骤
 
 ### 1. 准备两个 token
 
@@ -153,7 +149,7 @@ npx wrangler deploy
 
 ```bash
 npx wrangler secret put GH_TOKEN        # GitHub PAT
-npx wrangler secret put TRIGGER_KEY     # 自定义字符串，手动测试鉴权 + 模式一的随机种子
+npx wrangler secret put TRIGGER_KEY     # 自定义字符串，手动测试鉴权（也是扫描法的随机种子）
 npx wrangler secret put CF_API_TOKEN    # Cloudflare API Token
 npx wrangler secret put CF_ACCOUNT_ID   # Cloudflare Account ID
 npx wrangler secret put CF_SCRIPT_NAME  # mimotion-trigger
