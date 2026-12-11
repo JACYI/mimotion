@@ -3,23 +3,14 @@ main = "src/index.js"
 compatibility_date = "2025-06-01"
 
 # Cloudflare Cron 用 UTC。
-# 0,4,7,10,12,14 UTC = 北京时间 08 / 12 / 15 / 18 / 20 / 22 点。
-# cron 固定一个分钟，Worker 每次跑完会通过 Cloudflare API 把自己改成另一个随机分钟。
+# 主通道：0,4,7,10,12,14 UTC = 北京时间 08 / 12 / 15 / 18 / 20 / 22 点。
+#   分钟固定一个值，Worker 每次跑完通过 Cloudflare API 改成另一个随机分钟（0-55）。
+# 兜底：14:59 UTC = 北京 22:59。只在当天 22 点那次没成功时补跑一次，
+#   22 点是进度曲线的最后一档（progress=1.0），补跑写的值和正常 22 点完全一致。
 [triggers]
-crons = ["0 0,4,7,10,12,14 * * *"]
+crons = ["0 0,4,7,10,12,14 * * *", "59 14 * * *"]
 
-[vars]
-SELF_UPDATE_CRON = "true"
-
-# ---- 不想申请 Cloudflare API Token 时 ----
-# 1) 把 [triggers] 改成：crons = ["* 0,4,7,10,12,14 * * *"]
-# 2) 把 SELF_UPDATE_CRON 改成 "false"
-# 3) 绑定 KV（Worker 用它记录"这一小时已触发过"）：
-#    [[kv_namespaces]]
-#    binding = "STATE"
-#    id = "<npx wrangler kv namespace create STATE 返回的 id>"
-# 代价是每天 360 次唤醒（免费额度 10 万/天，够用）。
-
+# KV 用来记录"这一小时已经触发过"，防止改分钟时新分钟落在本小时后半段造成重复触发。
 [[kv_namespaces]]
 binding = "STATE"
 id = "b86333c01daf42e797f53f11003b154d"

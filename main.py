@@ -155,6 +155,15 @@ class MiMotion():
         return math.ceil(target * progress * self.factor)
 
     def run(self):
+        # ---------- 0. 时段校验 ----------
+        # 计划时段最早是北京 08 点。跑到凌晨说明触发被拖过了零点，
+        # 此时提交会把当天（已是次日）的数据写成接近 0 的值，宁可不写。
+        now = get_beijing_time()
+        if now.hour < 6:
+            msg = f"修改信息: 跳过（非计划时段 {now.strftime('%m-%d %H:%M')}）"
+            print(msg)
+            return msg
+
         # ---------- 1. 计算步数 ----------
         try:
             step = str(self.get_step())
