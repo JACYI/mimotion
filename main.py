@@ -15,12 +15,10 @@ import requests
 
 DAILY_MIN_STEP = 8000
 DAILY_MAX_STEP = 12000
+# 周末走得多一些：周六、周日一定要超过 12000
+WEEKEND_MIN_STEP = 12000
+WEEKEND_MAX_STEP = 14000
 DAILY_PROGRESS_EXPONENT = 1.8
-# 多数日子按 8000-12000 走；另有一部分日子多走一些，
-# 让最近这些天里能出现几次超过 12000 的记录，但不会天天爆量。
-ACTIVE_DAY_PROBABILITY = 0.35
-ACTIVE_MIN_STEP = 12000
-ACTIVE_MAX_STEP = 14000
 # 步幅与卡路里按正常人步行估算，用来推算距离/热量，不再沿用模板里的固定值
 STRIDE_M_PER_STEP = 0.7
 KCAL_PER_STEP = 0.04
@@ -147,10 +145,12 @@ class MiMotion():
         # 同一天、同一账号用固定种子，目标步数当天不会变，
         # 曲线因此天然单调上升，不需要再拿封顶去压住晚上那一档。
         rng = random.Random(f"{now.strftime('%Y%m%d')}#{self.user}")
-        if rng.random() < ACTIVE_DAY_PROBABILITY:
-            target = rng.randint(ACTIVE_MIN_STEP, ACTIVE_MAX_STEP)
+        if now.weekday() >= 5:
+            # 周六、周日：目标落在 12001-14000，保证超过 12000
+            target = rng.randint(WEEKEND_MIN_STEP + 1, WEEKEND_MAX_STEP)
         else:
-            target = rng.randint(DAILY_MIN_STEP, DAILY_MAX_STEP)
+            # 工作日：目标落在 8001-12000，保证超过 8000
+            target = rng.randint(DAILY_MIN_STEP + 1, DAILY_MAX_STEP)
         progress = min(hour / 22, 1.0) ** DAILY_PROGRESS_EXPONENT
         return math.ceil(target * progress * self.factor)
 
