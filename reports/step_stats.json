@@ -1,0 +1,63 @@
+{
+  "generated_at": "2026-12-14T14:56:12+08:00",
+  "source_workflow": "brush_step.yml",
+  "lookback_days": 45,
+  "days": {
+    "2026-12-07": {
+      "steps": 22912,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 47819748322,
+      "last_run_at": "2026-12-07T12:24:27Z"
+    },
+    "2026-12-08": {
+      "steps": 12125,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 48018285062,
+      "last_run_at": "2026-12-08T08:18:09Z"
+    },
+    "2026-12-09": {
+      "steps": 18550,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 48329715272,
+      "last_run_at": "2026-12-09T14:54:58Z"
+    },
+    "2026-12-10": {
+      "steps": 21348,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 48567171662,
+      "last_run_at": "2026-12-10T14:23:25Z"
+    },
+    "2026-12-11": {
+      "steps": 14145,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 48816098248,
+      "last_run_at": "2026-12-11T15:39:51Z"
+    },
+    "2026-12-12": {
+      "steps": 13103,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 48986407392,
+      "last_run_at": "2026-12-12T14:36:36Z"
+    },
+    "2026-12-13": {
+      "steps": 13862,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 49124292540,
+      "last_run_at": "2026-12-13T14:54:16Z"
+    },
+    "2026-12-14": {
+      "steps": 12149,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 49225323780,
+      "last_run_at": "2026-12-14T06:13:31Z"
+    }
+  }
+}
