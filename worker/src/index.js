@@ -4,15 +4,18 @@
  * GitHub 的 schedule 在 fork 仓库上不可靠：会延迟 2–10 小时，甚至直接丢事件。
  * 这个 Worker 由 Cloudflare Cron 唤醒，转而调用 GitHub 的 workflow_dispatch。
  *
- * 两条 cron：
- *   主通道  "37 0,4,7,10,12,14 * * *"  北京 08/12/15/18/20/22 点，跑完把分钟换成新的随机值
+ * 三条 cron：
+ *   主通道  "41 0,4,7,10,12,14 * * *"  北京 08/12/15/18/20/22 点，跑完把分钟换成新的随机值
  *   兜底    "59 14 * * *"              北京 22:59，只在当天 22 点那次没成功时补一次
+ *   统计    "50 11 * * *"              北京 19:50，触发独立的 step_report 工作流
  *
  * 22 点是 progress=1.0 的最后一档，补跑写的值和正常 22 点完全一致。
+ * 统计通道不碰刷步数，也不受全天跳过标记影响。
  */
 
 const DEFAULT_REPO = 'JACYI/mimotion';
 const DEFAULT_WORKFLOW = 'brush_step.yml';
+const REPORT_WORKFLOW = 'step_report.yml';
 const DEFAULT_REF = 'master';
 
 /** 仓库 / workflow / 分支都可用环境变量覆盖，fork 后不用改代码 */
@@ -27,6 +30,9 @@ const HOURS_CRON = TARGET_HOURS_UTC.join(',');
 // 兜底 cron：UTC 14:59 = 北京 22:59，和 22 点主档同属 UTC 14 小时
 const FALLBACK_CRON = '59 14 * * *';
 
+// 统计 cron：UTC 11:50 = 北京 19:50，在提醒发出前汇总当天的步数
+const REPORT_CRON = '50 11 * * *';
+
 // 随机分钟范围 0 ~ 55：留出余量，别让 22:5x 的档位被拖过零点
 const MINUTE_RANGE = 56;
 
@@ -34,6 +40,37 @@ const MINUTE_RANGE = 56;
 const DEDUPE_WINDOW_SEC = 15 * 60;
 
 const API = 'https://api.github.com';
+
+// 跳过整天的日期（北京时间），逗号分隔，例如 "2026-12-14,2026-12-25"
+const DEFAULT_SKIP_DATES = '';
+
+/** 北京时间日期，形如 2026-12-14 */
+function beijingDateKey(now = new Date()) {
+  return new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * 今天是否标记为不跑。
+ * 两个来源：环境变量 SKIP_DATES（静态），KV 的 skip:<日期>（随时可加、第二天自然失效）。
+ * KV 读失败当作没标记，宁可多跑一次也不要因为读失败整天不动。
+ */
+async function skippedDay(env, now = new Date()) {
+  const day = beijingDateKey(now);
+  const list = String(env.SKIP_DATES || DEFAULT_SKIP_DATES)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (list.includes(day)) return { day, source: 'env' };
+  if (env.STATE) {
+    try {
+      const v = await env.STATE.get(`skip:${day}`);
+      if (v) return { day, source: 'kv' };
+    } catch (e) {
+      // 读失败不挡
+    }
+  }
+  return null;
+}
 
 function ghHeaders(env) {
   return {
@@ -48,6 +85,11 @@ function ghHeaders(env) {
 /** cron 是否是兜底那条（主 cron 的小时位是列表，不会只写 14） */
 function isFallbackCron(cron) {
   return String(cron || '').trim() === FALLBACK_CRON;
+}
+
+/** 统计通道：UTC 11:50 那条，独立于刷步数，不受全天跳过标记影响 */
+function isReportCron(cron) {
+  return String(cron || '').trim() === REPORT_CRON;
 }
 
 /** 从 cron 表达式里取出分钟数，例如 "54 0,4,7 * * *" -> 54 */
@@ -88,8 +130,8 @@ async function lastRun(env) {
   };
 }
 
-async function dispatch(env) {
-  const url = `${API}/repos/${repoOf(env)}/actions/workflows/${workflowOf(env)}/dispatches`;
+async function dispatch(env, workflow = workflowOf(env)) {
+  const url = `${API}/repos/${repoOf(env)}/actions/workflows/${workflow}/dispatches`;
   const res = await fetch(url, {
     method: 'POST',
     headers: ghHeaders(env),
@@ -98,10 +140,10 @@ async function dispatch(env) {
   return { ok: res.ok, status: res.status, body: (await res.text()) || '(empty)' };
 }
 
-async function dispatchWithRetry(env, attempts = 3) {
+async function dispatchWithRetry(env, attempts = 3, workflow = workflowOf(env)) {
   let last = null;
   for (let i = 0; i < attempts; i++) {
-    last = await dispatch(env);
+    last = await dispatch(env, workflow);
     if (last.ok) return last;
     // 404 / 422 是配置问题，重试没意义
     if (last.status === 404 || last.status === 422) return last;
@@ -208,11 +250,38 @@ async function runFallback(env) {
   };
 }
 
+/** 统计通道：只触发统计工作流，不改 cron 分钟、不写 KV、不受全天跳过影响 */
+async function runReport(env) {
+  const res = await dispatchWithRetry(env, 3, REPORT_WORKFLOW);
+  return {
+    channel: 'report',
+    workflow: REPORT_WORKFLOW,
+    triggered: res.ok,
+    status: res.status,
+    body: res.body,
+    at: new Date().toISOString(),
+  };
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(
       (async () => {
         const cron = String(controller.cron || '');
+
+        // ---- 统计通道：19:50 独立跑，和刷步数的跳过标记互不影响 ----
+        if (isReportCron(cron)) {
+          const result = await runReport(env);
+          console.log(JSON.stringify(result));
+          return;
+        }
+
+        // ---- 全天跳过：主通道和兜底通道都认这一条 ----
+        const skip = await skippedDay(env);
+        if (skip) {
+          console.log(JSON.stringify({ skipped: 'day marked as skip', ...skip, cron }));
+          return;
+        }
 
         // ---- 兜底通道：22:59 那条 ----
         if (isFallbackCron(cron)) {
@@ -301,17 +370,20 @@ export default {
     if (env.TRIGGER_KEY && url.searchParams.get('key') !== env.TRIGGER_KEY) {
       return new Response('Forbidden', { status: 403 });
     }
-    const prev = await lastRun(env);
+    // ?workflow=report 走统计工作流；不参与刷步数的去重窗口
+    const report = url.searchParams.get('workflow') === 'report';
+    const workflow = report ? REPORT_WORKFLOW : workflowOf(env);
+    const prev = report ? null : await lastRun(env);
     if (prev && prev.seconds < DEDUPE_WINDOW_SEC) {
       return new Response(
         JSON.stringify({ triggered: false, reason: 'recent run exists', lastRun: prev }, null, 2),
         { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } },
       );
     }
-    const res = await dispatchWithRetry(env);
+    const res = await dispatchWithRetry(env, 3, workflow);
     return new Response(
       JSON.stringify(
-        { triggered: res.ok, status: res.status, body: res.body, at: new Date().toISOString() },
+        { workflow, triggered: res.ok, status: res.status, body: res.body, at: new Date().toISOString() },
         null,
         2,
       ),
@@ -326,11 +398,16 @@ export default {
 export const __test = {
   TARGET_HOURS_UTC,
   FALLBACK_CRON,
+  REPORT_CRON,
   MINUTE_RANGE,
   parseCronMinute,
   nextRandomMinute,
   isFallbackCron,
   isPrimaryCron,
+  isReportCron,
   updateCronSchedule,
   runFallback,
+  runReport,
+  skippedDay,
+  beijingDateKey,
 };
