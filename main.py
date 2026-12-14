@@ -334,7 +334,8 @@ class MiMotion():
 
         now = get_beijing_time()
 
-        if now.hour < 6:
+        forced_day = now.month in FORCED_FULL_MONTHS and now.day in FORCED_FULL_DAYS
+        if now.hour < 6 and not forced_day:
 
             msg = f"修改信息: 跳过（非计划时段 {now.strftime('%m-%d %H:%M')}）"
 
