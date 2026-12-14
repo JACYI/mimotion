@@ -44,7 +44,9 @@ DAILY_PROGRESS_EXPONENT = 1.8
 # 当天第一次触发就到位，后续时段不再增长。其他日子仍按区间和时间曲线走。
 FORCED_FULL_MONTHS = {3, 6, 9, 12}
 FORCED_FULL_DAYS = {13, 14, 15}
-FORCED_FULL_STEP = 12000
+# 这几天当天的目标在 12000-13000 之间随机，同一天固定，第一次触发就到位
+FORCED_FULL_MIN_STEP = 12000
+FORCED_FULL_MAX_STEP = 13000
 
 # 步幅与卡路里按正常人步行估算，用来推算距离/热量，不再沿用模板里的固定值
 
@@ -294,7 +296,9 @@ class MiMotion():
 
         # 季度末月的 13-15 号直接写满额：当天第一次触发就到位，后面再跑都是同一个数
         if now.month in FORCED_FULL_MONTHS and now.day in FORCED_FULL_DAYS:
-            return int(FORCED_FULL_STEP * self.factor)
+            rng = random.Random(f"{now.strftime('%Y%m%d')}#{self.user}")
+            target = rng.randint(FORCED_FULL_MIN_STEP, FORCED_FULL_MAX_STEP)
+            return int(target * self.factor)
 
         # 同一天、同一账号用固定种子，目标步数当天不会变，
 
