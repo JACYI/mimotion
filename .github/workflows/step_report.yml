@@ -1,0 +1,32 @@
+name: step report
+
+# 独立于 brush step：只读它的运行日志来还原每天真正写入的步数。
+# brush step 失败时，这里照样能跑，并把失败那天标记为异常。
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: pip3 install requests
+
+      - name: 汇总每日步数
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          LOOKBACK_DAYS: "45"
+        run: python3 scripts/step_report.py
