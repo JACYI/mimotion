@@ -184,20 +184,24 @@ on:
 
 ## 四、工作原理
 
-两条 cron 分工：
+三条 cron 分工：
 
 ```text
-主通道   37 0,4,7,10,12,14 * * *    北京 08 / 12 / 15 / 18 / 20 / 22 点
+主通道   41 0,4,7,10,12,14 * * *    北京 08 / 12 / 15 / 18 / 20 / 22 点
   → KV 查 "仓库 + 日期 + 小时" 是否已触发
   → 没触发过才调 workflow_dispatch
   → 成功后写 KV（TTL 26 小时）
   → 随机一个新分钟（0-55，不等于当前值）
-  → PUT /schedules，只替换主条目，兜底条目原样保留
+  → PUT /schedules，只替换主条目，其余条目原样保留
 
 兜底通道 59 14 * * *               北京 22:59
   → 查当天 22:00 那一档的 run
   → 已成功 / 仍在跑 → 什么都不做
   → 失败或没有记录 → 补触发一次，不改分钟、不写 KV
+
+统计通道 50 11 * * *               北京 19:50
+  → dispatch step_report.yml，汇总真实写入的每日步数
+  → 不改分钟、不写 KV，也不受全天跳过标记影响
 ```
 
 几个关键设计：
@@ -389,6 +393,12 @@ curl -s "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/workers/scri
 
 .github/workflows/cron.yml         # Random Cron，已停用（随机分钟改由 Worker 负责）
 
+.github/workflows/step_report.yml  # 独立统计工作流，每天 19:50 由 Worker 触发
+
+scripts/step_report.py             # 读 brush_step 运行日志，还原每日真实步数
+
+reports/step_stats.json            # 统计结果，自动提交，提醒任务读这个文件
+
 worker/                            # Cloudflare Worker，部署入口在这里
 
 ├── wrangler.toml
@@ -398,4 +408,36 @@ worker/                            # Cloudflare Worker，部署入口在这里
 CLOUDFLARE.md                      # 本文件
 
 ```
+
+## 八、步数统计与邮件提醒
+
+刷步数主程序失败时，不能指望它自己上报结果。统计链路因此完全独立：
+
+```text
+Worker（19:50）→ dispatch step_report.yml
+  → 用 GITHUB_TOKEN 读 brush_step 的运行日志
+  → 从「修改步数: XXXX」还原每天真正写入的值
+  → 同一天多次触发只取最后一次（覆盖，不是累加）
+  → 提交 reports/step_stats.json
+  → 提醒任务读 JSON → Agent Mail 发邮件
+```
+
+提醒规则：
+
+- 每周六晚上检查本周一到周六，任何一天缺失、运行失败或步数低于 8000，才发异常邮件；全部达标不打扰。
+- 每月最后 5 个自然日，每天发一次月报，并提醒手动把步数同步到微信运动和支付宝运动。
+- 周日的数据不在周检范围内，但会出现在月报里。
+
+`reports/step_stats.json` 是公开文件，无需 token 即可读取。里面 `days` 按北京时间日期索引，`steps` 是当天最终步数，`ok=false` 表示那天没有成功写入。
+
+### 某天不想让刷步数运行
+
+给 KV 写一个带日期的标记，当天主通道和 22:59 兜底都会跳过，第二天自动失效：
+
+```bash
+npx wrangler kv key put "skip:2026-12-14" "off" \
+  --namespace-id=<你的 KV ID> --remote
+```
+
+统计通道不受这个标记影响，照常汇总。手动触发入口（带 key 的 URL）也不看这个标记，临时想补跑仍然可以。
 
