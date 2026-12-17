@@ -30,3 +30,9 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           LOOKBACK_DAYS: "45"
         run: python3 scripts/step_report.py
+
+      - name: 按规则发送提醒邮件
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_AUTH: ${{ secrets.MAIL_AUTH }}
+        run: python3 scripts/step_notify.py
