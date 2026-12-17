@@ -72,7 +72,14 @@ def weekly_mail(days, now):
 
 def monthly_mail(days, now):
     y, m = now.year, now.month
-    dates = [f"{y:04d}-{m:02d}-{d:02d}" for d in range(1, now.day + 1)]
+    # 统计 workflow 上线前的日期没有 run 记录，不能当成 0 步误报。
+    # 用数据里最早那天作为有效起点，早于它的跳过并在正文注明。
+    valid_from = min(days) if days else f"{y:04d}-{m:02d}-{now.day:02d}"
+    dates = [
+        f"{y:04d}-{m:02d}-{d:02d}"
+        for d in range(1, now.day + 1)
+        if f"{y:04d}-{m:02d}-{d:02d}" >= valid_from
+    ]
     total = 0
     okcnt = 0
     bad = []
@@ -90,6 +97,8 @@ def monthly_mail(days, now):
         f"本月截至 {now.strftime('%m-%d')}：",
         f"累计 {total:,} 步，日均 {avg:,} 步，达标 {okcnt}/{len(dates)} 天（每天 {DAILY_MIN} 步）。",
     ]
+    if valid_from > f"{y:04d}-{m:02d}-01":
+        lines.append(f"统计起始日 {valid_from}，之前的日期无运行记录，不计入。")
     lines.append("未达标日期：" + ("；".join(bad) if bad else "无") + "。")
     lines.append("请手动把本月步数同步到微信运动和支付宝运动，避免月底数据不一致。")
     return subject, "\n".join(lines)
