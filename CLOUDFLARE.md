@@ -397,7 +397,9 @@ curl -s "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/workers/scri
 
 scripts/step_report.py             # 读 brush_step 运行日志，还原每日真实步数
 
-reports/step_stats.json            # 统计结果，自动提交，提醒任务读这个文件
+scripts/step_notify.py             # 按周检/月报规则发邮件（QQ SMTP，凭据走 secrets）
+
+reports/step_stats.json            # 统计结果，自动提交，发信脚本读这个文件
 
 worker/                            # Cloudflare Worker，部署入口在这里
 
@@ -419,14 +421,19 @@ Worker（19:50）→ dispatch step_report.yml
   → 从「修改步数: XXXX」还原每天真正写入的值
   → 同一天多次触发只取最后一次（覆盖，不是累加）
   → 提交 reports/step_stats.json
-  → 提醒任务读 JSON → Agent Mail 发邮件
+  → step_notify.py 读同一份 JSON，按规则用 QQ 邮箱 SMTP 发信
 ```
+
+统计和发信在同一个 workflow 里，全程跑在 GitHub Actions 上，不依赖本机，也不依赖 WorkBuddy 客户端是否打开。触发准时可看 Worker 的 cron；实测 workflow_dispatch 从发出到 run 创建约 1 秒，`run_started_at` 与 `created_at` 一致（排队零延迟）。
+
+发信凭据存在仓库 secrets `MAIL_USER` / `MAIL_AUTH`（QQ 邮箱授权码，不是登录密码），脚本从环境变量读取，代码里没有任何明文。要改收件人改 `MAIL_USER` 即可。
 
 提醒规则：
 
-- 每周六晚上检查本周一到周六，任何一天缺失、运行失败或步数低于 8000，才发异常邮件；全部达标不打扰。
+- 每周六晚上检查本周一到周六，任何一天运行失败或步数低于 8000，才发异常邮件；全部达标不打扰。
 - 每月最后 5 个自然日，每天发一次月报，并提醒手动把步数同步到微信运动和支付宝运动。
 - 周日的数据不在周检范围内，但会出现在月报里。
+- 月报只统计有运行记录的日期（`step_stats.json` 里最早那天起），之前的空白日期不计入、不误报。
 
 `reports/step_stats.json` 是公开文件，无需 token 即可读取。里面 `days` 按北京时间日期索引，`steps` 是当天最终步数，`ok=false` 表示那天没有成功写入。
 
