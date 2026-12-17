@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T10:08:35+08:00",
+  "generated_at": "2026-12-17T19:50:30+08:00",
   "source_workflow": "brush_step.yml",
   "lookback_days": 45,
   "days": {
@@ -74,11 +74,11 @@
       "last_run_at": "2026-12-16T14:26:40Z"
     },
     "2026-12-17": {
-      "steps": 2114,
+      "steps": 9096,
       "ok": true,
       "conclusion": "success",
-      "run_id": 49940826787,
-      "last_run_at": "2026-12-17T00:23:23Z"
+      "run_id": 50030357030,
+      "last_run_at": "2026-12-17T10:21:08Z"
     }
   }
 }
