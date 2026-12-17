@@ -4,6 +4,11 @@ name: step report
 # brush step 失败时，这里照样能跑，并把失败那天标记为异常。
 on:
   workflow_dispatch:
+    inputs:
+      force_report:
+        description: '手动验证用：填 monthly 或 weekly 强制发对应邮件（默认空=按日期规则）'
+        required: false
+        default: ''
 
 permissions:
   actions: read
@@ -35,4 +40,5 @@ jobs:
         env:
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_AUTH: ${{ secrets.MAIL_AUTH }}
+          FORCE_REPORT: ${{ github.event.inputs.force_report }}
         run: python3 scripts/step_notify.py

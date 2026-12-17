@@ -116,13 +116,17 @@ def main():
     last = month_last_day(now.year, now.month)
     is_month_end = now.day >= last.day - 4
 
+    # 手动验证开关：FORCE_REPORT=monthly / weekly 时强制按对应类型发一封，
+    # 不受星期几约束。不配置时完全按正常规则走。
+    force = os.environ.get("FORCE_REPORT", "").strip().lower()
+
     sent = []
-    if is_saturday:
+    if force == "weekly" or (is_saturday and not force):
         weekly = weekly_mail(days, now)
         if weekly:
             send_mail(weekly[0], weekly[1], user, auth)
             sent.append(weekly[0])
-    if is_month_end:
+    if force == "monthly" or (is_month_end and not force):
         monthly = monthly_mail(days, now)
         send_mail(monthly[0], monthly[1], user, auth)
         sent.append(monthly[0])
