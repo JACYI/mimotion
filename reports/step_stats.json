@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T19:50:42+08:00",
+  "generated_at": "2026-12-25T19:50:53+08:00",
   "source_workflow": "brush_step.yml",
   "lookback_days": 45,
   "days": {
@@ -123,11 +123,18 @@
       "last_run_at": "2026-12-23T14:43:14Z"
     },
     "2026-12-24": {
-      "steps": 8534,
+      "steps": 12246,
       "ok": true,
       "conclusion": "success",
-      "run_id": 51565013562,
-      "last_run_at": "2026-12-24T10:24:11Z"
+      "run_id": 51608555549,
+      "last_run_at": "2026-12-24T14:51:05Z"
+    },
+    "2026-12-25": {
+      "steps": 8914,
+      "ok": true,
+      "conclusion": "success",
+      "run_id": 51771194197,
+      "last_run_at": "2026-12-25T10:33:32Z"
     }
   }
 }
